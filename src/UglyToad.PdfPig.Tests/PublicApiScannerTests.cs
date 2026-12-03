@@ -135,6 +135,7 @@
                 "UglyToad.PdfPig.Content.PageSize",
                 "UglyToad.PdfPig.Content.PageTreeMembers",
                 "UglyToad.PdfPig.Content.PageTreeNode",
+                "UglyToad.PdfPig.Content.PdfResourceReading",
                 "UglyToad.PdfPig.Content.Word",
                 "UglyToad.PdfPig.Content.TextOrientation",
                 "UglyToad.PdfPig.Content.XmpMetadata",
