@@ -191,28 +191,16 @@
                 return size;
             }
 
-            var asciiSize = ReadSize(0x01);
-            var asciiPart = new byte[asciiSize];
-
-            int i = 0;
-            while (i < asciiSize)
+            byte[] ReadSegment(byte recordType)
             {
-                bytes.MoveNext();
-                asciiPart[i] = bytes.CurrentByte;
-                i++;
+                // The size comes from the file: never allocate or read past the end of the input.
+                var segment = new byte[Math.Min(ReadSize(recordType), bytes.Length - bytes.CurrentOffset)];
+                bytes.Read(segment);
+                return segment;
             }
 
-            var binarySize = ReadSize(0x02);
-
-            var binaryPart = new byte[binarySize];
-            i = 0;
-
-            while (i < binarySize)
-            {
-                bytes.MoveNext();
-                binaryPart[i] = bytes.CurrentByte;
-                i++;
-            }
+            var asciiPart = ReadSegment(0x01);
+            var binaryPart = ReadSegment(0x02);
 
             return (asciiPart, binaryPart);
         }
@@ -269,20 +257,21 @@
 
                     if (scanner.CurrentToken == OperatorToken.Dict)
                     {
-                        if (previousToken is not NumericToken numeric)
+                        if (previousToken is not NumericToken)
                         {
                             return new DictionaryToken(dictionary);
                         }
 
-                        var inner = ReadDictionary(numeric.Int, scanner);
+                        // Nested dictionaries (e.g. /FontInfo) are never read, so skip to the matching 'end' rather than recurse.
+                        SkipToMatchingEnd(scanner);
 
-                        previousToken = inner;
+                        previousToken = DictionaryToken.Empty;
                     }
                     else if (scanner.CurrentToken == OperatorToken.Readonly)
                     {
                         // skip
                     }
-                    else if (scanner.CurrentToken is OperatorToken op && op.Data == "end")
+                    else if (scanner.CurrentToken is OperatorToken { Data: "end" })
                     {
                         // skip
                     }
@@ -298,6 +287,23 @@
             }
 
             return new DictionaryToken(dictionary);
+        }
+
+        private static void SkipToMatchingEnd(ISeekableTokenScanner scanner)
+        {
+            // Skip the operators "dup" etc to reach "begin", then on to its matching "end".
+            var depth = 0;
+            while (scanner.MoveNext())
+            {
+                if (scanner.CurrentToken is OperatorToken { Data: "begin" })
+                {
+                    depth++;
+                }
+                else if (scanner.CurrentToken is OperatorToken { Data: "end" } && depth > 0 && --depth == 0)
+                {
+                    return;
+                }
+            }
         }
 
         /// <summary>

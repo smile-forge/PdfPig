@@ -32,13 +32,13 @@
 
         public bool IsInlineImage { get; set; }
 
-        public DictionaryToken ImageDictionary { get; set; }
+        public DictionaryToken ImageDictionary { get; set; } = new DictionaryToken(new Dictionary<NameToken, IToken>());
 
         public ColorSpaceDetails ColorSpaceDetails { get; set; }
 
         public Memory<byte> DecodedBytes { get; set; }
 
-        public IPdfImage? MaskImage { get; }
+        public IPdfImage? MaskImage { get; set; }
 
         public bool TryGetBytesAsMemory(out Memory<byte> bytes)
         {

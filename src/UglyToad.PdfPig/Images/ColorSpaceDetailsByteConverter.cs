@@ -93,7 +93,7 @@
             {
                 if (details is IndexedColorSpaceDetails indexed)
                 {
-                    decoded = indexed.UnwrapIndexedColorSpaceBytes(decoded);
+                    decoded = indexed.UnwrapIndexedColorSpaceBytes(decoded, inPlace: !decoded.Overlaps(source));
                     details = indexed.BaseColorSpace;
                 }
 
@@ -101,7 +101,8 @@
                 Unblend(decoded, matteSamples, opacity);
             }
 
-            return details.Transform(decoded, intent);
+            // Samples still the caller's are transformed into a buffer of their own; once a step has copied them, in place.
+            return decoded.Overlaps(source) ? details.Transform(decoded, intent) : details.TransformInPlace(decoded, intent);
         }
 
         /// <summary>
@@ -121,7 +122,7 @@
             if (details is IndexedColorSpaceDetails indexed)
             {
                 var index = matte[0] > 0 ? (byte)Math.Min(Math.Round(matte[0], MidpointRounding.AwayFromZero), byte.MaxValue) : (byte)0;
-                var entry = indexed.UnwrapIndexedColorSpaceBytes(new[] { index });
+                var entry = indexed.UnwrapIndexedColorSpaceBytes(new[] { index }, inPlace: true);
                 samples = new double[entry.Length];
                 for (int c = 0; c < entry.Length; c++)
                 {

@@ -1,7 +1,5 @@
 ﻿namespace UglyToad.PdfPig.Tests.Writer
 {
-    using System.Globalization;
-    using System.Text.RegularExpressions;
     using Content;
     using Integration;
     using PdfPig.Actions;
@@ -9,6 +7,7 @@
     using PdfPig.Fonts.Standard14Fonts;
     using PdfPig.Parser.Parts;
     using PdfPig.Tokens;
+    using PdfPig.Util;
     using PdfPig.Writer;
     using Tests.Fonts.TrueType;
     using UglyToad.PdfPig.Graphics.Operations.General;
@@ -1234,6 +1233,31 @@
         }
 
         [Fact]
+        public void EmbeddedFileFromPartOfAnArrayHasOnlyThoseBytes()
+        {
+            var bytes = "--Hello--"u8.ToArray();
+
+            AssertEmbeddedFile(bytes.AsMemory(2, 5), "Hello"u8.ToArray());
+        }
+
+        [Fact]
+        public void EmbeddedFileFromMemoryWithoutAnArrayHasItsBytes()
+        {
+            var bytes = Enumerable.Range(0, 200_000).Select(x => (byte)(x % 251)).ToArray();
+
+            using (var memory = new MemoryWithoutArray(bytes))
+            {
+                AssertEmbeddedFile(memory.Memory, bytes);
+            }
+        }
+
+        [Fact]
+        public void EmbeddedFileCanBeEmpty()
+        {
+            AssertEmbeddedFile(ReadOnlyMemory<byte>.Empty, []);
+        }
+
+        [Fact]
         public void EmbeddedFileHasTheMimeTypeAndDescriptionOfTheOptions()
         {
             var builder = new PdfDocumentBuilder();
@@ -1305,12 +1329,7 @@
                 Assert.True(pdf.Advanced.TryGetEmbeddedFiles(out var files));
                 var parameters = Assert.Single(files).Stream.StreamDictionary.Get<DictionaryToken>(NameToken.Params, scanner);
 
-                // D:YYYYMMDDHHmmSSOHH'mm (ISO 32000-1, 7.9.4), with Z for Universal Time.
-                var date = Regex.Match(parameters.Get<StringToken>(NameToken.ModDate, scanner).Data, @"^D:(\d{14})(Z|([+-]\d{2})'(\d{2}))$");
-                Assert.True(date.Success);
-
-                var offset = date.Groups[2].Value == "Z" ? "+00:00" : $"{date.Groups[3].Value}:{date.Groups[4].Value}";
-                var modifiedDate = DateTimeOffset.ParseExact(date.Groups[1].Value + offset, "yyyyMMddHHmmsszzz", CultureInfo.InvariantCulture);
+                Assert.True(DateFormatHelper.TryParseDateTimeOffset(parameters.Get<StringToken>(NameToken.ModDate, scanner).Data, out var modifiedDate));
                 Assert.InRange(modifiedDate, before, after);
             }
         }
@@ -2353,6 +2372,30 @@
                 .Where((_, i) => i % 2 == 1)
                 .Select(x => (DictionaryToken)document.Structure.GetObject(((IndirectReferenceToken)x).Data).Data)
                 .ToArray();
+        }
+
+        private static void AssertEmbeddedFile(ReadOnlyMemory<byte> bytes, byte[] expected)
+        {
+            var builder = new PdfDocumentBuilder();
+            builder.AddPage(PageSize.A4);
+
+            builder.AddEmbeddedFile("file.txt", bytes);
+
+            using (var pdf = PdfDocument.Open(builder.Build(), ParsingOptions.LenientParsingOff))
+            {
+                var scanner = pdf.Structure.TokenScanner;
+                Assert.True(pdf.Advanced.TryGetEmbeddedFiles(out var files));
+                var file = Assert.Single(files);
+
+                Assert.Equal(expected, file.Bytes.ToArray());
+
+                var parameters = file.Stream.StreamDictionary.Get<DictionaryToken>(NameToken.Params, scanner);
+                Assert.Equal(expected.Length, parameters.Get<NumericToken>(NameToken.Size, scanner).Int);
+                using (var md5 = System.Security.Cryptography.MD5.Create())
+                {
+                    Assert.Equal(md5.ComputeHash(expected), parameters.Get<HexToken>(NameToken.CheckSum, scanner).Bytes.ToArray());
+                }
+            }
         }
 
         private static void WriteFile(string name, byte[] bytes, string extension = "pdf")

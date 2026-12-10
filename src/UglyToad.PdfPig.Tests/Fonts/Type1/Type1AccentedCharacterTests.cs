@@ -30,7 +30,6 @@ namespace UglyToad.PdfPig.Tests.Fonts.Type1
                 ["udieresis"] = Sequence(V(20), V(500), C(HsbwCommand.Lazy),
                     V(30), V(70), V(140), V(117), V(200), C(SeacCommand.Lazy)),
             },
-            new Dictionary<int, string>(),
             new Dictionary<int, Type1CharStrings.CommandSequence>());
 
         [Fact]

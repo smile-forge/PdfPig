@@ -13,7 +13,17 @@
 
         private readonly IInputBytes bytes;
 
-        private IReadOnlyDictionary<IndirectReference, XrefLocation>? bruteForcedOffsets;
+        /// <summary>
+        /// The offsets a search of the file found when the cross-reference table could not be read, which take precedence over
+        /// the cross-reference entries.
+        /// </summary>
+        private readonly IReadOnlyDictionary<IndirectReference, XrefLocation>? bruteForcedOffsets;
+
+        /// <summary>
+        /// The offsets a search of the file found when an object without a cross-reference entry was requested, which are
+        /// only used for such objects.
+        /// </summary>
+        private IReadOnlyDictionary<IndirectReference, XrefLocation>? searchedOffsets;
 
         private readonly Dictionary<IndirectReference, XrefLocation> offsets;
 
@@ -45,12 +55,14 @@
                 return true;
             }
 
-            if (bruteForcedOffsets is null)
+            if (bruteForcedOffsets is not null)
             {
-                bruteForcedOffsets = BruteForceSearcher.GetObjectLocations(bytes);
+                return false;
             }
 
-            return bruteForcedOffsets.TryGetValue(reference, out offset);
+            searchedOffsets ??= BruteForceSearcher.GetObjectLocations(bytes);
+
+            return searchedOffsets.TryGetValue(reference, out offset);
         }
 
         public void UpdateOffset(IndirectReference reference, XrefLocation offset)
@@ -61,6 +73,18 @@
         public bool TryGetCached(IndirectReference reference, [NotNullWhen(true)] out ObjectToken? objectToken)
         {
             return cache.TryGetValue(reference, out objectToken);
+        }
+
+        public void ClearCache(IndirectReference? preserve = null)
+        {
+            if (preserve.HasValue && cache.TryGetValue(preserve.Value, out var preservedToken))
+            {
+                cache.Clear();
+                cache[preserve.Value] = preservedToken;
+                return;
+            }
+
+            cache.Clear();
         }
 
         public void Cache(ObjectToken objectToken, bool force = false)

@@ -167,26 +167,41 @@
         }
 
         /// <summary>
-        /// The colours <paramref name="input"/>'s indices name in the colour table, into a buffer of their own: the indices
-        /// are left as they are, since they may be an image's own samples, kept for its next conversion.
+        /// The colours <paramref name="input"/>'s indices name in the colour table. They go into a buffer of their own unless
+        /// <paramref name="inPlace"/> is set and a colour is one byte, since the indices may be an image's own samples, kept for its
+        /// next conversion.
         /// </summary>
-        internal Span<byte> UnwrapIndexedColorSpaceBytes(Span<byte> input)
+        internal Span<byte> UnwrapIndexedColorSpaceBytes(Span<byte> input, bool inPlace)
         {
             // ISO 32000-2 (PDF 2.0) 8.6.6.3: an index outside 0..hival is adjusted to the
             // nearest valid value. Indices arrive here as (unsigned) bytes (image samples, or
             // the already-clamped content-stream index), so only the upper bound can be
             // exceeded.
+            byte hiVal = HiVal;
+            ReadOnlySpan<byte> table = colorTable;
             int components = BaseColorSpace.NumberOfColorComponents;
+
+            if (components == 1)
+            {
+                // One index byte becomes one colour byte, so with inPlace the colours can go over the indices.
+                Span<byte> colours = inPlace ? input : new byte[input.Length];
+                for (var i = 0; i < input.Length; ++i)
+                {
+                    colours[i] = table[Math.Min(input[i], hiVal)];
+                }
+
+                return colours;
+            }
 
             Span<byte> result = new byte[input.Length * components];
             int index = 0;
 
             foreach (var x in input)
             {
-                int entry = Math.Min(x, HiVal) * components;
+                int entry = Math.Min(x, hiVal) * components;
                 for (var j = 0; j < components; ++j)
                 {
-                    result[index++] = ColorTable[entry + j];
+                    result[index++] = table[entry + j];
                 }
             }
 
@@ -222,7 +237,19 @@
         /// </summary>
         internal override Span<byte> Transform(Span<byte> decoded, RenderingIntent intent)
         {
-            var unwraped = UnwrapIndexedColorSpaceBytes(decoded);
+            var unwraped = UnwrapIndexedColorSpaceBytes(decoded, false);
+            return BaseColorSpace.Transform(unwraped, intent);
+        }
+
+        /// <summary>
+        /// <inheritdoc/>
+        /// <para>
+        /// For a base colour space with one component, the colours are written over the indices.
+        /// </para>
+        /// </summary>
+        internal override Span<byte> TransformInPlace(Span<byte> decoded, RenderingIntent intent)
+        {
+            var unwraped = UnwrapIndexedColorSpaceBytes(decoded, true);
             return BaseColorSpace.Transform(unwraped, intent);
         }
     }

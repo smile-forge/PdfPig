@@ -2,6 +2,7 @@
 {
     using System;
     using System.IO;
+    using Util;
 
     internal sealed class Adler32ChecksumStream : Stream
     {
@@ -57,21 +58,19 @@
             }
         }
 
+#if NET
+        public override void Write(ReadOnlySpan<byte> buffer)
+        {
+            underlyingStream.Write(buffer);
+            UpdateAdler(buffer);
+        }
+#endif
+
         public uint Checksum { get; private set; } = 1;
 
-        private void UpdateAdler(Span<byte> span)
+        private void UpdateAdler(ReadOnlySpan<byte> span)
         {
-            const uint MOD_ADLER = 65521;
-            uint a = Checksum & 0xFFFF;
-            uint b = (Checksum >> 16) & 0xFFFF;
-
-            foreach (byte c in span)
-            {
-                a = (a + c) % MOD_ADLER;
-                b = (b + a) % MOD_ADLER;
-            }
-
-            Checksum = (b << 16) | a;
+            Checksum = Adler32Checksum.Update(Checksum, span);
         }
 
         public override void Close()
